@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Lakon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Lakon, tempat menonton drama pendek dan membaca novel dari Melolo dalam bahasa Indonesia">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lakon">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/ios-semibold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="view"></main>
+<aside class="tabbar" id="tabbar">
+    <a class="brand" href="#/"><span id="brand-mark"></span><span>Lakon</span></a>
+    <nav class="tabs" aria-label="Menu utama">
+        <a class="tab" data-tab="home" href="#/"><span data-ico="home"></span><span class="tab-label">Beranda</span></a>
+        <a class="tab" data-tab="search" href="#/cari"><span data-ico="search"></span><span class="tab-label">Cari</span></a>
+        <a class="tab" data-tab="about" href="#/tentang"><span data-ico="user"></span><span class="tab-label">Tentang</span></a>
+    </nav>
+</aside>
+<div class="sheet" id="sheet" hidden><div class="sheet-panel" id="sheet-body" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
