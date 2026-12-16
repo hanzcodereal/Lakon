@@ -92,7 +92,6 @@ export function errorBox(message) {
         <p class="state-title">Gagal memuat</p>
         <p class="state-text">${esc(message)}</p>
         <button class="btn btn-secondary" data-act="retry">Coba lagi</button>
-        <button class="btn btn-text" data-act="settings">Atur proxy</button>
     </div>`;
 }
 
