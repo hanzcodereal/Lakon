@@ -3,8 +3,6 @@ import { icon, mark, esc, LANG_NAMES, metaLine, cover, posterCard, listRow, spin
 
 const SAWERIA = 'https://saweria.co/hanzreally';
 const TELEGRAM = 'https://t.me/hanzdevoffc';
-const CREDIT_CHANNEL = 'https://whatsapp.com/channel/0029VbDyL6d9RZAh3JjEM325';
-const VERSION = '1.0.0';
 
 const store = {
     get(key, fallback) {
@@ -254,14 +252,8 @@ function viewAbout() {
         <h2 class="section">Pengaturan</h2>
         <div class="group">
             ${settingRow({ iconName: 'globe', title: 'Bahasa konten', value: LANG_NAMES[state.lang] || state.lang, act: 'settings' })}
-            ${settingRow({ iconName: 'sliders', title: 'Proxy dan riwayat', act: 'settings' })}
-        </div>
-        <h2 class="section">Sumber data</h2>
-        <div class="group">
-            ${settingRow({ iconName: 'film', title: 'Melolo', value: 'melolo.com', href: 'https://melolo.com' })}
-            ${settingRow({ iconName: 'link', title: 'Scraper oleh IzzXd', value: 'Saluran', href: CREDIT_CHANNEL })}
-        </div>
-        <p class="foot">Lakon tidak menyimpan video maupun novel. Semua konten dimuat dari Melolo. Versi ${VERSION}</p></div>`;
+            ${settingRow({ iconName: 'sliders', title: 'Riwayat tontonan dan bacaan', act: 'settings' })}
+        </div></div>`;
 }
 
 function rangeTabs(total, current) {
@@ -451,23 +443,13 @@ async function viewRead(tk, slug, n) {
 
 function openSheet() {
     const sheet = $('#sheet');
-    const proxy = (() => {
-        try {
-            return localStorage.getItem('lakon.proxy') || '';
-        } catch (_) {
-            return '';
-        }
-    })();
     $('#sheet-body').innerHTML = `
         <div class="sheet-head"><h2>Pengaturan</h2><button class="btn btn-text" data-act="close">Selesai</button></div>
         <h3 class="section">Bahasa konten</h3>
         <div class="group">${Object.entries(LANG_NAMES)
             .map(([k, v]) => `<button class="set-row" data-lang="${k}"><span class="set-title">${v}</span>${state.lang === k ? `<span class="set-on">${icon('check', 18)}</span>` : ''}</button>`)
             .join('')}</div>
-        <h3 class="section">Proxy</h3>
-        <div class="field"><input id="proxy-input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://proxy.contoh.workers.dev/?u={url}" value="${esc(proxy)}"></div>
-        <p class="hint">Opsional. Pakai {url} sebagai penanda alamat tujuan. Kosongkan untuk memakai proxy bawaan.</p>
-        <div class="pair"><button class="btn btn-secondary" data-act="clear-history">Hapus riwayat</button><button class="btn btn-primary" data-act="save-proxy">Simpan proxy</button></div>`;
+        <div class="sheet-action"><button class="btn btn-secondary btn-wide" data-act="clear-history">Hapus riwayat</button></div>`;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add('is-open'));
 }
@@ -521,7 +503,6 @@ document.addEventListener('click', (e) => {
         state.lang = el.dataset.lang;
         store.set('lang', state.lang);
         state.cache = { home: {}, detail: {} };
-        Api.clearCache();
         closeSheet();
         render();
         return;
@@ -534,18 +515,6 @@ document.addEventListener('click', (e) => {
         const next = Math.min(28, Math.max(14, fontSize() + (act === 'fs-up' ? 2 : -2)));
         store.set('fs', next);
         applyFont();
-    } else if (act === 'save-proxy') {
-        const value = $('#proxy-input').value.trim();
-        if (value && !value.includes('{url}')) {
-            toast('Alamat proxy harus memuat {url}');
-            return;
-        }
-        try {
-            if (value) localStorage.setItem('lakon.proxy', value);
-            else localStorage.removeItem('lakon.proxy');
-        } catch (_) {}
-        Api.clearCache();
-        toast('Proxy disimpan');
     } else if (act === 'clear-history') {
         store.set('hist', []);
         toast('Riwayat dihapus');
