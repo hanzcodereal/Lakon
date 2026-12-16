@@ -9,33 +9,33 @@
 ## Fitur
 
 - Beranda berisi drama dan novel teratas, dengan jalur Lanjutkan untuk tontonan dan bacaan terakhir
-- Pencarian judul langsung ke Melolo
+- Pencarian judul
 - Pemutar episode dengan lanjut otomatis ke episode berikutnya
 - Pembaca novel dengan ukuran huruf yang bisa diatur
 - Sembilan bahasa konten: Indonesia, English, Español, Português, Français, Tiếng Việt, ไทย, Русский, 日本語
 - Mode terang dan gelap mengikuti perangkat
 
-## Deploy ke GitHub Pages
+## Deploy ke Vercel
 
-1. Buat repositori baru di GitHub, lalu unggah semua isi zip ini ke cabang `main`
-2. Buka Settings, lalu Pages
-3. Pada Source pilih Deploy from a branch, cabang `main`, folder `/ (root)`, lalu Save
-4. Tunggu satu sampai dua menit, situs terbuka di `https://<username>.github.io/<nama-repositori>/`
+1. Unggah semua isi proyek ini ke repositori GitHub
+2. Buka vercel.com, pilih Add New, lalu Project, dan impor repositori tersebut
+3. Biarkan Framework Preset di Other, tanpa Build Command dan Output Directory, lalu Deploy
 
-## Proxy
-
-GitHub Pages hanya menyajikan file statis, jadi permintaan ke Melolo dilewatkan lewat proxy CORS publik (corsproxy.io, allorigins, codetabs). Jika semuanya sedang gangguan, buka Tentang, Pengaturan, lalu isi proxy sendiri, misalnya Cloudflare Worker, dengan format `https://alamat-proxy/?u={url}`.
+Folder `api` otomatis menjadi fungsi serverless yang mengambil data dari Melolo di sisi server, jadi tidak perlu proxy.
 
 ## Struktur
 
 ```
 index.html
 manifest.webmanifest
+package.json
+api/melolo.js    endpoint serverless
+lib/melolo.js    pengambil data Melolo
 css/style.css
-js/api.js     pengambil data Melolo
-js/ui.js      ikon dan potongan tampilan
-js/app.js     rute, halaman, pengaturan
-assets/       logo, ikon, font, foto developer
+js/api.js        pemanggil endpoint
+js/ui.js         ikon dan potongan tampilan
+js/app.js        rute, halaman, pengaturan
+assets/          logo, ikon, font, foto developer
 ```
 
 ## Developer
@@ -44,9 +44,3 @@ Hanz Dev Official
 
 - Telegram: https://t.me/hanzdevoffc
 - Dukung lewat Saweria: https://saweria.co/hanzreally
-
-## Kredit
-
-- Scraper Melolo oleh IzzXd, saluran: https://whatsapp.com/channel/0029VbDyL6d9RZAh3JjEM325
-- Pedoman tampilan dari skill unslop oleh Damir Sokolovsky, lisensi CC BY 4.0
-- Semua konten drama dan novel milik Melolo dan pemegang haknya
