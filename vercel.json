@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/drama.js": {
+      "maxDuration": 30
+    }
+  }
+}
