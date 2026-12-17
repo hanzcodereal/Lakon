@@ -1,8 +1,9 @@
 import * as Api from './api.js';
-import { icon, mark, esc, LANG_NAMES, metaLine, cover, posterCard, listRow, spinner, errorBox, emptyBox } from './ui.js';
+import { icon, mark, esc, LANG_NAMES, metaLine, formatViews, cover, posterCard, listRow, spinner, errorBox, emptyBox } from './ui.js';
 
 const SAWERIA = 'https://saweria.co/hanzreally';
 const TELEGRAM = 'https://t.me/hanzdevoffc';
+const CHUNK = 50;
 
 const store = {
     get(key, fallback) {
@@ -20,12 +21,13 @@ const store = {
     }
 };
 
+const savedLang = store.get('lang', 'id');
+
 const state = {
-    lang: store.get('lang', 'id'),
-    filter: 'all',
+    lang: LANG_NAMES[savedLang] ? savedLang : 'id',
     token: 0,
-    hls: null,
     range: {},
+    items: new Map(),
     cache: { home: {}, detail: {} }
 };
 
@@ -54,17 +56,21 @@ function supportLink() {
 }
 
 function recent() {
-    return store.get('hist', []);
+    return store.get('hist', []).filter((x) => x && /^\d{10,}$/.test(x.slug));
 }
 
 function remember(entry) {
-    const list = recent().filter((x) => !(x.type === entry.type && x.slug === entry.slug));
+    const list = recent().filter((x) => x.slug !== entry.slug);
     list.unshift({ ...entry, at: Date.now() });
     store.set('hist', list.slice(0, 12));
 }
 
-function lastOf(type, slug) {
-    return recent().find((x) => x.type === type && x.slug === slug) || null;
+function lastOf(slug) {
+    return recent().find((x) => x.slug === slug) || null;
+}
+
+function register(list) {
+    list.forEach((item) => state.items.set(item.slug, item));
 }
 
 function parseRoute() {
@@ -86,10 +92,6 @@ function setTab(name) {
 }
 
 function teardown() {
-    if (state.hls) {
-        state.hls.destroy();
-        state.hls = null;
-    }
     document.body.classList.remove('immersive');
 }
 
@@ -99,9 +101,17 @@ function go(path) {
     else location.hash = next;
 }
 
-async function getDetail(type, slug) {
-    const key = `${state.lang}:${type}:${slug}`;
-    if (!state.cache.detail[key]) state.cache.detail[key] = await Api.detail(type, slug, state.lang);
+async function getDetail(id) {
+    const key = `${state.lang}:${id}`;
+    if (!state.cache.detail[key]) {
+        const d = await Api.detail(id, state.lang);
+        const saved = lastOf(id);
+        const item = d.item ||
+            state.items.get(id) ||
+            (saved ? { type: 'drama', slug: id, name: saved.name, cover: saved.cover, genres: [], views: 0 } : { type: 'drama', slug: id, name: 'Drama', cover: '', genres: [], views: 0 });
+        item.total = d.episodes.length || item.total;
+        state.cache.detail[key] = { item, episodes: d.episodes };
+    }
     return state.cache.detail[key];
 }
 
@@ -122,51 +132,36 @@ async function render() {
         setTab('about');
         return viewAbout();
     }
-    if (root === 'drama' || root === 'novel') {
+    if (root === 'drama' && /^\d+$/.test(a || '')) {
         setTab('home');
-        return viewDetail(tk, root, a);
+        return viewDetail(tk, a);
     }
-    if (root === 'tonton') {
+    if (root === 'tonton' && /^\d+$/.test(a || '')) {
         setTab('home');
         return viewWatch(tk, a, parseInt(b, 10) || 1);
-    }
-    if (root === 'baca') {
-        setTab('home');
-        return viewRead(tk, a, parseInt(b, 10) || 1);
     }
     go('');
 }
 
-function segmented() {
-    const items = [
-        ['all', 'Semua'],
-        ['drama', 'Drama'],
-        ['novel', 'Novel']
-    ];
-    return `<div class="segmented" role="tablist">${items
-        .map(([k, v]) => `<button role="tab" class="${state.filter === k ? 'is-on' : ''}" data-filter="${k}" aria-selected="${state.filter === k}">${v}</button>`)
-        .join('')}</div>`;
-}
-
 function heroCard(item) {
+    const views = formatViews(item.views);
+    const meta = [metaLine(item), views ? `${views} tayangan` : ''].filter(Boolean).join(' · ');
     return `<a class="hero" href="#/drama/${encodeURIComponent(item.slug)}">
         ${cover(item, 'cover-l')}
         <span class="hero-body">
-            <span class="hero-kicker">Teratas di beranda</span>
+            <span class="hero-kicker">Unggulan</span>
             <span class="hero-title">${esc(item.name)}</span>
-            <span class="hero-desc">${esc(item.desc)}</span>
-            <span class="hero-meta">${esc(metaLine(item))}</span>
+            <span class="hero-desc">${esc(item.genres.slice(0, 4).join(' · '))}</span>
+            <span class="hero-meta">${esc(meta)}</span>
             <span class="btn btn-primary">${icon('play', 18)}Tonton sekarang</span>
         </span>
     </a>`;
 }
 
 function resumeCard(h) {
-    const label = h.type === 'drama' ? `Episode ${h.n}` : `Bab ${h.n}`;
-    const target = h.type === 'drama' ? `tonton/${encodeURIComponent(h.slug)}/${h.n}` : `baca/${encodeURIComponent(h.slug)}/${h.n}`;
-    return `<a class="resume" href="#/${target}">
+    return `<a class="resume" href="#/tonton/${encodeURIComponent(h.slug)}/${h.n}">
         ${cover(h, 'cover-xs')}
-        <span class="resume-body"><span class="resume-title">${esc(h.name)}</span><span class="resume-sub">${label}</span></span>
+        <span class="resume-body"><span class="resume-title">${esc(h.name)}</span><span class="resume-sub">Episode ${h.n}</span></span>
     </a>`;
 }
 
@@ -174,19 +169,17 @@ function drawHome(data) {
     const slot = $('#slot');
     if (!slot) return;
     const hist = recent();
-    let html = segmented();
-    if (state.filter === 'all') {
-        if (hist.length) html += `<section><h2 class="section">Lanjutkan</h2><div class="rail rail-wide">${hist.slice(0, 8).map(resumeCard).join('')}</div></section>`;
-        if (data.dramas.length) {
-            html += heroCard(data.dramas[0]);
-            const rest = data.dramas.slice(1);
-            if (rest.length) html += `<section><h2 class="section">Drama</h2><div class="rail">${rest.map(posterCard).join('')}</div></section>`;
-        }
-        if (data.novels.length) html += `<section><h2 class="section">Novel</h2><div class="grid">${data.novels.map(posterCard).join('')}</div></section>`;
-    } else {
-        const list = state.filter === 'drama' ? data.dramas : data.novels;
-        html += list.length ? `<div class="grid grid-top">${list.map(posterCard).join('')}</div>` : emptyBox('Belum ada data', 'Belum ada judul di kategori ini untuk bahasa yang dipilih');
-    }
+    const hero = data.featured[0] || data.collections[0] || null;
+    const rail = data.featured.slice(1);
+    const skip = new Set([...(hero ? [hero.slug] : []), ...rail.map((x) => x.slug)]);
+    const rest = data.collections.filter((x) => !skip.has(x.slug));
+    let html = '';
+    if (hist.length) html += `<section><h2 class="section first">Lanjutkan</h2><div class="rail rail-wide">${hist.slice(0, 8).map(resumeCard).join('')}</div></section>`;
+    if (hero) html += heroCard(hero);
+    if (rail.length) html += `<section><h2 class="section">Pilihan</h2><div class="rail">${rail.map(posterCard).join('')}</div></section>`;
+    if (rest.length) html += `<section><h2 class="section">Semua drama</h2><div class="grid">${rest.map(posterCard).join('')}</div></section>`;
+    if (!hero && !rest.length) html = emptyBox('Belum ada data', 'Belum ada drama untuk bahasa yang dipilih');
+    if (data.hasMore) html += `<div class="more"><button class="btn btn-secondary" data-act="more">Muat lebih banyak</button></div>`;
     slot.innerHTML = html;
 }
 
@@ -196,7 +189,12 @@ async function viewHome(tk) {
         nav({ title: 'Lakon', trailing: supportLink() + iconButton('globe', 'Bahasa konten', 'data-act="settings"') }) +
         `<div class="page"><h1 class="large">Lakon</h1><div id="slot">${spinner()}</div></div>`;
     try {
-        if (!state.cache.home[state.lang]) state.cache.home[state.lang] = await Api.home(state.lang);
+        if (!state.cache.home[state.lang]) {
+            const data = await Api.home(state.lang);
+            register(data.featured);
+            register(data.collections);
+            state.cache.home[state.lang] = data;
+        }
         if (tk !== state.token) return;
         drawHome(state.cache.home[state.lang]);
     } catch (e) {
@@ -205,25 +203,54 @@ async function viewHome(tk) {
     }
 }
 
+async function loadMore(btn) {
+    const data = state.cache.home[state.lang];
+    if (!data || !data.cursor) return;
+    btn.disabled = true;
+    btn.textContent = 'Memuat';
+    try {
+        const page = await Api.home(state.lang, data.cursor);
+        register(page.collections);
+        const have = new Set(data.collections.map((x) => x.slug));
+        page.collections.forEach((c) => {
+            if (!have.has(c.slug)) data.collections.push(c);
+        });
+        data.cursor = page.cursor;
+        data.hasMore = page.hasMore;
+        drawHome(data);
+    } catch (e) {
+        toast(e.message);
+        btn.disabled = false;
+        btn.textContent = 'Muat lebih banyak';
+    }
+}
+
 async function viewSearch(tk, q) {
     document.title = 'Cari · Lakon';
     view.innerHTML =
         nav({ title: 'Cari' }) +
         `<div class="page"><h1 class="large">Cari</h1>
-        <form class="search" id="sform" role="search">${icon('search', 18)}<input type="search" name="q" value="${esc(q)}" placeholder="Judul drama atau novel" enterkeyhint="search" autocomplete="off" autocapitalize="off"></form>
+        <form class="search" id="sform" role="search">${icon('search', 18)}<input type="search" name="q" value="${esc(q)}" placeholder="Judul drama" enterkeyhint="search" autocomplete="off" autocapitalize="off"></form>
         <div id="slot"></div></div>`;
     const slot = $('#slot');
     if (!q) {
-        slot.innerHTML = emptyBox('Cari judul', 'Hasil diambil langsung dari Melolo dalam bahasa yang kamu pilih');
+        slot.innerHTML = emptyBox('Cari judul', 'Ketik judul drama lalu tekan cari');
         return;
     }
     slot.innerHTML = spinner();
     try {
-        const results = await Api.search(q, state.lang);
+        const found = await Api.search(q, state.lang);
         if (tk !== state.token) return;
-        slot.innerHTML = results.length
-            ? `<p class="count">${results.length} hasil untuk ${esc(q)}</p><div class="group">${results.map(listRow).join('')}</div>`
-            : emptyBox('Tidak ada hasil', `Tidak ada judul yang cocok dengan ${q}`);
+        register(found.results);
+        const chips = found.suggestions.length
+            ? `<h2 class="section">Saran pencarian</h2><div class="suggest">${found.suggestions
+                  .slice(0, 8)
+                  .map((s) => `<a class="suggest-chip" href="#/cari/${encodeURIComponent(s)}">${esc(s)}</a>`)
+                  .join('')}</div>`
+            : '';
+        slot.innerHTML = found.results.length
+            ? `<p class="count">${found.results.length} hasil untuk ${esc(q)}</p><div class="group">${found.results.map(listRow).join('')}</div>${chips}`
+            : emptyBox('Tidak ada hasil', `Tidak ada judul yang cocok dengan ${q}`) + chips;
     } catch (e) {
         if (tk !== state.token) return;
         slot.innerHTML = errorBox(e.message);
@@ -252,192 +279,119 @@ function viewAbout() {
         <h2 class="section">Pengaturan</h2>
         <div class="group">
             ${settingRow({ iconName: 'globe', title: 'Bahasa konten', value: LANG_NAMES[state.lang] || state.lang, act: 'settings' })}
-            ${settingRow({ iconName: 'sliders', title: 'Riwayat tontonan dan bacaan', act: 'settings' })}
+            ${settingRow({ iconName: 'sliders', title: 'Riwayat tontonan', act: 'settings' })}
         </div></div>`;
 }
 
-function rangeTabs(total, current) {
-    if (total <= 60) return '';
-    const size = 50;
-    const count = Math.ceil(total / size);
+function rangeTabs(count, current) {
+    if (count <= 60) return '';
+    const pages = Math.ceil(count / CHUNK);
     let html = '<div class="ranges">';
-    for (let i = 0; i < count; i++) {
-        const from = i * size + 1;
-        const to = Math.min(total, (i + 1) * size);
+    for (let i = 0; i < pages; i++) {
+        const from = i * CHUNK + 1;
+        const to = Math.min(count, (i + 1) * CHUNK);
         html += `<button class="range ${i === current ? 'is-on' : ''}" data-range="${i}">${from}–${to}</button>`;
     }
     return html + '</div>';
 }
 
-function chipGrid(type, slug, total, current, last) {
-    const size = 50;
-    const useRange = total > 60;
-    const from = useRange ? current * size + 1 : 1;
-    const to = useRange ? Math.min(total, (current + 1) * size) : total;
-    const root = type === 'drama' ? 'tonton' : 'baca';
-    let html = '';
-    for (let n = from; n <= to; n++) {
-        html += `<a class="chip ${last === n ? 'is-last' : ''}" href="#/${root}/${encodeURIComponent(slug)}/${n}">${n}</a>`;
-    }
-    return html;
+function chipGrid(slug, numbers, current, last) {
+    const part = numbers.length > 60 ? numbers.slice(current * CHUNK, (current + 1) * CHUNK) : numbers;
+    return part.map((n) => `<a class="chip ${last === n ? 'is-last' : ''}" href="#/tonton/${encodeURIComponent(slug)}/${n}">${n}</a>`).join('');
 }
 
-function drawDetail(type, data) {
-    const last = lastOf(type, data.slug);
-    const start = last ? last.n : 1;
-    const total = data.total || (data.episodes ? data.episodes.length : 0);
-    const root = type === 'drama' ? 'tonton' : 'baca';
-    const unit = type === 'drama' ? 'episode' : 'bab';
-    const primary = `<a class="btn btn-primary btn-wide" href="#/${root}/${encodeURIComponent(data.slug)}/${start}">${icon(type === 'drama' ? 'play' : 'book', 18)}${last ? `Lanjutkan ${unit} ${start}` : type === 'drama' ? 'Tonton episode 1' : 'Baca bab 1'}</a>`;
-    const rating = data.rating ? `<span class="rate">${icon('star', 14)}${esc(data.rating)}</span>` : '';
+function numbersOf(det) {
+    return det.episodes.map((e) => e.number).filter((n) => Number.isFinite(n));
+}
+
+function drawDetail(det) {
+    const data = det.item;
+    const last = lastOf(data.slug);
+    const numbers = numbersOf(det);
+    const start = last ? last.n : numbers[0] || 1;
+    const views = formatViews(data.views);
     const rangeIndex = state.range[data.slug] || 0;
-    const capped = Math.min(total, 2000);
+    const primary = `<a class="btn btn-primary btn-wide" href="#/tonton/${encodeURIComponent(data.slug)}/${start}">${icon('play', 18)}${last ? `Lanjutkan episode ${start}` : `Tonton episode ${start}`}</a>`;
     return `<div class="page page-detail">
         <div class="detail-head">
             ${cover(data, 'cover-l')}
             <div class="detail-body">
                 <h1 class="title">${esc(data.name)}</h1>
-                <p class="sub">${esc(metaLine(data))} ${rating}</p>
+                <p class="sub">${esc(metaLine(data))}</p>
+                ${views ? `<p class="sub">${esc(views)} tayangan</p>` : ''}
                 ${data.genres.length ? `<p class="sub">${esc(data.genres.slice(0, 4).join(' · '))}</p>` : ''}
             </div>
         </div>
-        ${primary}
-        ${data.desc ? `<p class="desc">${esc(data.desc)}</p>` : ''}
-        ${capped ? `<h2 class="section">${type === 'drama' ? 'Episode' : 'Bab'}</h2><div id="ranges">${rangeTabs(capped, rangeIndex)}</div><div class="chips" id="chips">${chipGrid(type, data.slug, capped, rangeIndex, last ? last.n : 0)}</div>` : ''}
+        ${numbers.length ? primary : ''}
+        ${numbers.length ? `<h2 class="section">Episode</h2><div id="ranges">${rangeTabs(numbers.length, rangeIndex)}</div><div class="chips" id="chips" data-slug="${esc(data.slug)}">${chipGrid(data.slug, numbers, rangeIndex, last ? last.n : 0)}</div>` : emptyBox('Belum ada episode', 'Drama ini belum punya daftar episode')}
     </div>`;
 }
 
-async function viewDetail(tk, type, slug) {
+async function viewDetail(tk, id) {
     view.innerHTML = nav({ title: '', back: true }) + `<div class="page">${spinner()}</div>`;
     try {
-        const data = await getDetail(type, slug);
+        const det = await getDetail(id);
         if (tk !== state.token) return;
-        document.title = `${data.name} · Lakon`;
-        view.innerHTML = nav({ title: data.name, back: true }) + drawDetail(type, data);
-        view.dataset.type = type;
-        view.dataset.slug = slug;
+        document.title = `${det.item.name} · Lakon`;
+        view.innerHTML = nav({ title: det.item.name, back: true }) + drawDetail(det);
     } catch (e) {
         if (tk !== state.token) return;
         view.innerHTML = nav({ title: '', back: true }) + `<div class="page">${errorBox(e.message)}</div>`;
     }
 }
 
-function loadHls() {
-    if (window.Hls) return Promise.resolve(window.Hls);
-    return new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
-        s.onload = () => resolve(window.Hls);
-        s.onerror = reject;
-        document.head.appendChild(s);
-    });
-}
-
 function mountVideo(url, onEnd) {
     const v = $('#vid');
     const note = $('#vnote');
-    const fail = () => {
+    v.addEventListener('error', () => {
         note.hidden = false;
         note.innerHTML = `<p>Video tidak bisa diputar di browser ini.</p>${link(esc(url), 'Buka video langsung', 'btn btn-secondary')}`;
-    };
-    v.addEventListener('error', fail);
+    });
     v.addEventListener('ended', onEnd);
-    if (/\.m3u8(\?|$)/i.test(url) && !v.canPlayType('application/vnd.apple.mpegurl')) {
-        loadHls()
-            .then((Hls) => {
-                if (Hls && Hls.isSupported()) {
-                    state.hls = new Hls();
-                    state.hls.loadSource(url);
-                    state.hls.attachMedia(v);
-                } else v.src = url;
-            })
-            .catch(fail);
-    } else v.src = url;
+    v.src = url;
     const p = v.play();
     if (p && p.catch) p.catch(() => {});
 }
 
-async function viewWatch(tk, slug, n) {
+async function viewWatch(tk, id, n) {
     view.innerHTML = nav({ title: `Episode ${n}`, back: true }) + `<div class="page">${spinner()}</div>`;
     document.body.classList.add('immersive');
     try {
-        let det = null;
-        try {
-            det = await getDetail('drama', slug);
-        } catch (_) {}
-        let ep = det && det.episodes ? det.episodes.find((e) => e.episode === n) : null;
-        if (!ep) ep = await Api.episode(slug, n, state.lang);
+        const det = await getDetail(id);
+        const numbers = numbersOf(det);
+        const ep = det.episodes.find((e) => e.number === n);
+        if (!ep) throw new Error(`Episode ${n} tidak ditemukan`);
+        const played = await Api.stream(ep.id, state.lang);
         if (tk !== state.token) return;
-        const name = det ? det.name : slug;
-        const total = det ? det.total || (det.episodes ? det.episodes.length : n) : n;
-        document.title = `${name} episode ${n} · Lakon`;
-        remember({ type: 'drama', slug, name, cover: det ? det.cover : '', n });
-        const prev = n > 1 ? `<a class="btn btn-secondary" href="#/tonton/${encodeURIComponent(slug)}/${n - 1}">${icon('back', 18)}Sebelumnya</a>` : `<span class="btn btn-secondary is-off">${icon('back', 18)}Sebelumnya</span>`;
-        const next = n < total ? `<a class="btn btn-primary" href="#/tonton/${encodeURIComponent(slug)}/${n + 1}">Berikutnya${icon('next', 18)}</a>` : `<span class="btn btn-primary is-off">Berikutnya${icon('next', 18)}</span>`;
-        const rangeIndex = Math.floor((n - 1) / 50);
-        state.range[slug] = rangeIndex;
+        const item = det.item;
+        const total = numbers.length;
+        document.title = `${item.name} episode ${n} · Lakon`;
+        remember({ slug: id, name: item.name, cover: item.cover, n });
+        const hasPrev = numbers.includes(n - 1);
+        const hasNext = numbers.includes(n + 1);
+        const prev = hasPrev ? `<a class="btn btn-secondary" href="#/tonton/${encodeURIComponent(id)}/${n - 1}">${icon('back', 18)}Sebelumnya</a>` : `<span class="btn btn-secondary is-off">${icon('back', 18)}Sebelumnya</span>`;
+        const next = hasNext ? `<a class="btn btn-primary" href="#/tonton/${encodeURIComponent(id)}/${n + 1}">Berikutnya${icon('next', 18)}</a>` : `<span class="btn btn-primary is-off">Berikutnya${icon('next', 18)}</span>`;
+        const rangeIndex = Math.max(0, Math.floor(numbers.indexOf(n) / CHUNK));
+        state.range[id] = rangeIndex;
         view.innerHTML =
             nav({ title: `Episode ${n}`, back: true }) +
             `<div class="page page-watch">
                 <div class="stage"><video id="vid" controls playsinline preload="auto"></video><div class="stage-note" id="vnote" hidden></div></div>
                 <div class="watch-info">
-                    <a class="title title-link" href="#/drama/${encodeURIComponent(slug)}">${esc(name)}</a>
+                    <a class="title title-link" href="#/drama/${encodeURIComponent(id)}">${esc(item.name)}</a>
                     <p class="sub">Episode ${n} dari ${total}</p>
                     <div class="pair">${prev}${next}</div>
                     <h2 class="section">Semua episode</h2>
                     <div id="ranges">${rangeTabs(total, rangeIndex)}</div>
-                    <div class="chips" id="chips" data-type="drama" data-slug="${esc(slug)}" data-total="${total}">${chipGrid('drama', slug, total, rangeIndex, n)}</div>
+                    <div class="chips" id="chips" data-slug="${esc(id)}">${chipGrid(id, numbers, rangeIndex, n)}</div>
                 </div>
             </div>`;
-        mountVideo(ep.url, () => {
-            if (n < total) go(`tonton/${encodeURIComponent(slug)}/${n + 1}`);
+        mountVideo(played.url, () => {
+            if (hasNext) go(`tonton/${encodeURIComponent(id)}/${n + 1}`);
         });
     } catch (e) {
         if (tk !== state.token) return;
         view.innerHTML = nav({ title: `Episode ${n}`, back: true }) + `<div class="page">${errorBox(e.message)}</div>`;
-    }
-}
-
-function fontSize() {
-    return store.get('fs', 18);
-}
-
-function applyFont() {
-    const el = $('#prose');
-    if (el) el.style.fontSize = `${fontSize()}px`;
-}
-
-async function viewRead(tk, slug, n) {
-    view.innerHTML = nav({ title: `Bab ${n}`, back: true }) + `<div class="page">${spinner()}</div>`;
-    try {
-        const c = await Api.chapter(slug, n, state.lang);
-        if (tk !== state.token) return;
-        const key = `${state.lang}:novel:${slug}`;
-        const known = state.cache.detail[key];
-        remember({ type: 'novel', slug, name: c.name, cover: known ? known.cover : '', n });
-        document.title = `${c.name} bab ${n} · Lakon`;
-        const paragraphs = c.content
-            .split(/\n+/)
-            .map((p) => p.trim())
-            .filter(Boolean)
-            .map((p) => `<p>${esc(p)}</p>`)
-            .join('');
-        const total = c.total || n;
-        const prev = n > 1 ? `<a class="btn btn-secondary" href="#/baca/${encodeURIComponent(slug)}/${n - 1}">${icon('back', 18)}Sebelumnya</a>` : `<span class="btn btn-secondary is-off">${icon('back', 18)}Sebelumnya</span>`;
-        const next = n < total ? `<a class="btn btn-primary" href="#/baca/${encodeURIComponent(slug)}/${n + 1}">Berikutnya${icon('next', 18)}</a>` : `<span class="btn btn-primary is-off">Berikutnya${icon('next', 18)}</span>`;
-        const tools = iconButton('minus', 'Perkecil huruf', 'data-act="fs-down"') + iconButton('plus', 'Perbesar huruf', 'data-act="fs-up"');
-        view.innerHTML =
-            nav({ title: `Bab ${n}`, back: true, trailing: tools }) +
-            `<div class="page page-read">
-                <a class="title title-link" href="#/novel/${encodeURIComponent(slug)}">${esc(c.name)}</a>
-                <p class="sub">Bab ${n} dari ${total}</p>
-                <article class="prose" id="prose">${paragraphs}</article>
-                <div class="pair">${prev}${next}</div>
-            </div>`;
-        applyFont();
-    } catch (e) {
-        if (tk !== state.token) return;
-        view.innerHTML = nav({ title: `Bab ${n}`, back: true }) + `<div class="page">${errorBox(e.message)}</div>`;
     }
 }
 
@@ -471,7 +425,7 @@ function toast(text) {
 }
 
 document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-act],[data-back],[data-filter],[data-range],[data-lang]');
+    const el = e.target.closest('[data-act],[data-back],[data-range],[data-lang]');
     if (!el) {
         if (e.target.id === 'sheet') closeSheet();
         return;
@@ -481,22 +435,17 @@ document.addEventListener('click', (e) => {
         else go('');
         return;
     }
-    if (el.dataset.filter) {
-        state.filter = el.dataset.filter;
-        const data = state.cache.home[state.lang];
-        if (data) drawHome(data);
-        return;
-    }
     if (el.dataset.range !== undefined) {
         const idx = parseInt(el.dataset.range, 10);
         const chips = $('#chips');
-        const slug = chips && chips.dataset.slug ? chips.dataset.slug : view.dataset.slug;
-        const type = chips && chips.dataset.type ? chips.dataset.type : view.dataset.type;
-        const total = chips && chips.dataset.total ? parseInt(chips.dataset.total, 10) : Math.min((state.cache.detail[`${state.lang}:${type}:${slug}`] || {}).total || 0, 2000);
+        const slug = chips.dataset.slug;
+        const det = state.cache.detail[`${state.lang}:${slug}`];
+        if (!det) return;
+        const numbers = numbersOf(det);
+        const last = lastOf(slug);
         state.range[slug] = idx;
-        const last = lastOf(type, slug);
-        $('#ranges').innerHTML = rangeTabs(total, idx);
-        chips.innerHTML = chipGrid(type, slug, total, idx, last ? last.n : 0);
+        $('#ranges').innerHTML = rangeTabs(numbers.length, idx);
+        chips.innerHTML = chipGrid(slug, numbers, idx, last ? last.n : 0);
         return;
     }
     if (el.dataset.lang) {
@@ -511,11 +460,8 @@ document.addEventListener('click', (e) => {
     if (act === 'retry') render();
     else if (act === 'settings') openSheet();
     else if (act === 'close') closeSheet();
-    else if (act === 'fs-up' || act === 'fs-down') {
-        const next = Math.min(28, Math.max(14, fontSize() + (act === 'fs-up' ? 2 : -2)));
-        store.set('fs', next);
-        applyFont();
-    } else if (act === 'clear-history') {
+    else if (act === 'more') loadMore(el);
+    else if (act === 'clear-history') {
         store.set('hist', []);
         toast('Riwayat dihapus');
     }
@@ -558,6 +504,7 @@ function syncNav() {
 }
 
 new MutationObserver(syncNav).observe(view, { childList: true });
+
 $$('[data-ico]').forEach((el) => {
     el.innerHTML = icon(el.dataset.ico, 24);
 });
