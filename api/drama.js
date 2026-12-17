@@ -21,15 +21,15 @@ module.exports = async (req, res) => {
         let cache = 's-maxage=300, stale-while-revalidate=600';
         if (action === 'home') {
             if (cursor) {
-                const page = await pine.browse({ cursor, count: 20, lang });
+                const page = await pine.browse({ cursor, lang });
                 data = { featured: [], collections: page.collections.map(toItem), cursor: page.cursor, hasMore: page.hasMore };
             } else {
-                const page = await pine.home({ count: 20, lang });
+                const page = await pine.home({ lang });
                 data = { featured: page.featured.map(toItem), collections: page.collections.map(toItem), cursor: page.cursor, hasMore: page.hasMore };
             }
         } else if (action === 'search') {
-            const found = await pine.search(q, { limit: 20, lang });
-            data = { suggestions: found.suggestions || [], results: found.results.map(toItem) };
+            const found = await pine.search(String(q || '').slice(0, 80), { limit: 24, lang });
+            data = { suggestions: found.suggestions.slice(0, 8), results: found.results.map(toItem) };
         } else if (action === 'detail') {
             const info = await pine.details(id, { lang });
             data = {
