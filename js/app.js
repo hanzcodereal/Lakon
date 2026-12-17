@@ -1,14 +1,15 @@
 import * as Api from './api.js';
-import { icon, mark, esc, LANG_NAMES, metaLine, formatViews, cover, posterCard, listRow, spinner, errorBox, emptyBox } from './ui.js';
+import { icon, esc, LANG_NAMES, metaLine, formatViews, cover, posterCard, listRow, spinner, errorBox, emptyBox, timeAgo, watchHref } from './ui.js';
 
 const SAWERIA = 'https://saweria.co/hanzreally';
 const TELEGRAM = 'https://t.me/hanzdevoffc';
 const CHUNK = 50;
+const HISTORY_MAX = 100;
 
 const store = {
     get(key, fallback) {
         try {
-            const raw = localStorage.getItem(`lakon.${key}`);
+            const raw = localStorage.getItem(`pk.${key}`);
             return raw == null ? fallback : JSON.parse(raw);
         } catch (_) {
             return fallback;
@@ -16,57 +17,46 @@ const store = {
     },
     set(key, value) {
         try {
-            localStorage.setItem(`lakon.${key}`, JSON.stringify(value));
+            localStorage.setItem(`pk.${key}`, JSON.stringify(value));
         } catch (_) {}
     }
 };
 
 const savedLang = store.get('lang', 'id');
-
 const state = {
     lang: LANG_NAMES[savedLang] ? savedLang : 'id',
     token: 0,
-    range: {},
     items: new Map(),
     cache: { home: {}, detail: {} }
 };
+let watchCtx = null;
+let closeTimer = null;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const view = $('#view');
 
-function link(href, label, cls = '') {
-    return `<a class="${cls}" href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+function watchedList() {
+    const list = store.get('history', []);
+    return Array.isArray(list) ? list.filter((x) => x && /^\d{10,}$/.test(String(x.slug)) && Number.isFinite(x.n)) : [];
 }
 
-function nav({ title, back = false, trailing = '' }) {
-    return `<header class="nav"><div class="nav-row">
-        <div class="nav-lead">${back ? `<button class="nav-btn" data-back aria-label="Kembali">${icon('back', 22)}<span>Kembali</span></button>` : ''}</div>
-        <div class="nav-title">${esc(title)}</div>
-        <div class="nav-trail">${trailing}</div>
-    </div></header>`;
-}
-
-function iconButton(name, label, attrs = '') {
-    return `<button class="icon-btn" aria-label="${esc(label)}" ${attrs}>${icon(name, 22)}</button>`;
-}
-
-function supportLink() {
-    return `<a class="icon-btn" href="${SAWERIA}" target="_blank" rel="noopener noreferrer" aria-label="Dukung developer">${icon('coffee', 22)}</a>`;
-}
-
-function recent() {
-    return store.get('hist', []).filter((x) => x && /^\d{10,}$/.test(x.slug));
+function saveHistory(list) {
+    store.set('history', list.slice(0, HISTORY_MAX));
 }
 
 function remember(entry) {
-    const list = recent().filter((x) => x.slug !== entry.slug);
+    const list = watchedList().filter((x) => x.slug !== entry.slug);
     list.unshift({ ...entry, at: Date.now() });
-    store.set('hist', list.slice(0, 12));
+    saveHistory(list);
 }
 
 function lastOf(slug) {
-    return recent().find((x) => x.slug === slug) || null;
+    return watchedList().find((x) => x.slug === slug) || null;
+}
+
+function forget(slug) {
+    saveHistory(watchedList().filter((x) => x.slug !== slug));
 }
 
 function register(list) {
@@ -74,10 +64,9 @@ function register(list) {
 }
 
 function parseRoute() {
-    const raw = location.hash.replace(/^#\/?/, '');
-    return raw
+    return location.hash
+        .replace(/^#\/?/, '')
         .split('/')
-        .filter((p, i) => p !== '' || i > 0)
         .map((p) => {
             try {
                 return decodeURIComponent(p);
@@ -91,14 +80,29 @@ function setTab(name) {
     $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === name));
 }
 
-function teardown() {
-    document.body.classList.remove('immersive');
-}
-
 function go(path) {
     const next = `#/${path}`;
     if (location.hash === next) render();
     else location.hash = next;
+}
+
+function iconButton(name, label, attrs = '') {
+    return `<button class="icon-btn" aria-label="${esc(label)}" ${attrs}>${icon(name, 22)}</button>`;
+}
+
+function pageNav({ title, lead = '', trail = '' }) {
+    return `<header class="nav"><div class="nav-row">
+        <div class="nav-lead">${lead}</div>
+        <div class="nav-title">${esc(title)}</div>
+        <div class="nav-trail">${trail}</div>
+    </div></header>`;
+}
+
+function largeTitle(title, trail = '', logo = false) {
+    return `<div class="head">
+        <div class="brand-line">${logo ? '<img class="brand-logo" src="assets/logo.svg" alt="" width="36" height="36">' : ''}<h1 class="large">${esc(title)}</h1></div>
+        ${trail ? `<div class="head-trail">${trail}</div>` : ''}
+    </div>`;
 }
 
 async function getDetail(id) {
@@ -115,30 +119,33 @@ async function getDetail(id) {
     return state.cache.detail[key];
 }
 
+function numbersOf(det) {
+    return det.episodes.map((e) => e.number).filter((n) => Number.isFinite(n));
+}
+
 async function render() {
     const tk = ++state.token;
-    teardown();
+    closeSheetNow();
+    watchCtx = null;
+    document.body.classList.remove('immersive');
     const [root, a, b] = parseRoute();
     window.scrollTo(0, 0);
-    if (!root) {
-        setTab('home');
-        return viewHome(tk);
-    }
     if (root === 'cari') {
         setTab('search');
         return viewSearch(tk, a || '');
     }
-    if (root === 'tentang') {
-        setTab('about');
-        return viewAbout();
-    }
-    if (root === 'drama' && /^\d+$/.test(a || '')) {
-        setTab('home');
-        return viewDetail(tk, a);
+    if (root === 'riwayat') {
+        setTab('history');
+        return viewHistory();
     }
     if (root === 'tonton' && /^\d+$/.test(a || '')) {
+        setTab(null);
+        return viewWatch(tk, a, b);
+    }
+    if (root === 'drama' && /^\d+$/.test(a || '')) return go(`tonton/${a}`);
+    if (root === '' || root === undefined) {
         setTab('home');
-        return viewWatch(tk, a, parseInt(b, 10) || 1);
+        return viewHome(tk);
     }
     go('');
 }
@@ -146,7 +153,7 @@ async function render() {
 function heroCard(item) {
     const views = formatViews(item.views);
     const meta = [metaLine(item), views ? `${views} tayangan` : ''].filter(Boolean).join(' · ');
-    return `<a class="hero" href="#/drama/${encodeURIComponent(item.slug)}">
+    return `<a class="hero" href="${watchHref(item.slug)}">
         ${cover(item, 'cover-l')}
         <span class="hero-body">
             <span class="hero-kicker">Unggulan</span>
@@ -159,35 +166,35 @@ function heroCard(item) {
 }
 
 function resumeCard(h) {
-    return `<a class="resume" href="#/tonton/${encodeURIComponent(h.slug)}/${h.n}">
-        ${cover(h, 'cover-xs')}
-        <span class="resume-body"><span class="resume-title">${esc(h.name)}</span><span class="resume-sub">Episode ${h.n}</span></span>
+    return `<a class="resume" href="${watchHref(h.slug, h.n)}">
+        ${cover(h, 'cover-s')}
+        <span class="resume-body"><span class="resume-title">${esc(h.name)}</span><span class="resume-sub">Lanjut episode ${h.n}</span></span>
     </a>`;
 }
 
 function drawHome(data) {
     const slot = $('#slot');
     if (!slot) return;
-    const hist = recent();
+    const hist = watchedList();
     const hero = data.featured[0] || data.collections[0] || null;
     const rail = data.featured.slice(1);
     const skip = new Set([...(hero ? [hero.slug] : []), ...rail.map((x) => x.slug)]);
     const rest = data.collections.filter((x) => !skip.has(x.slug));
     let html = '';
-    if (hist.length) html += `<section><h2 class="section first">Lanjutkan</h2><div class="rail rail-wide">${hist.slice(0, 8).map(resumeCard).join('')}</div></section>`;
+    if (hist.length) html += `<section><h2 class="section first">Lanjutkan</h2><div class="rail">${hist.slice(0, 8).map(resumeCard).join('')}</div></section>`;
     if (hero) html += heroCard(hero);
     if (rail.length) html += `<section><h2 class="section">Pilihan</h2><div class="rail">${rail.map(posterCard).join('')}</div></section>`;
     if (rest.length) html += `<section><h2 class="section">Semua drama</h2><div class="grid">${rest.map(posterCard).join('')}</div></section>`;
-    if (!hero && !rest.length) html = emptyBox('Belum ada data', 'Belum ada drama untuk bahasa yang dipilih');
+    if (!hero && !rest.length) html = emptyBox('Belum ada data', 'Belum ada drama untuk bahasa yang dipilih', 'home');
     if (data.hasMore) html += `<div class="more"><button class="btn btn-secondary" data-act="more">Muat lebih banyak</button></div>`;
     slot.innerHTML = html;
 }
 
 async function viewHome(tk) {
-    document.title = 'Lakon';
+    document.title = 'Pentas Kilat';
     view.innerHTML =
-        nav({ title: 'Lakon', trailing: supportLink() + iconButton('globe', 'Bahasa konten', 'data-act="settings"') }) +
-        `<div class="page"><h1 class="large">Lakon</h1><div id="slot">${spinner()}</div></div>`;
+        pageNav({ title: 'Pentas Kilat', trail: iconButton('globe', 'Bahasa konten', 'data-act="settings"') }) +
+        `<div class="page">${largeTitle('Pentas Kilat', '', true)}<div id="slot">${spinner()}</div></div>`;
     try {
         if (!state.cache.home[state.lang]) {
             const data = await Api.home(state.lang);
@@ -226,15 +233,15 @@ async function loadMore(btn) {
 }
 
 async function viewSearch(tk, q) {
-    document.title = 'Cari · Lakon';
+    document.title = 'Cari · Pentas Kilat';
     view.innerHTML =
-        nav({ title: 'Cari' }) +
-        `<div class="page"><h1 class="large">Cari</h1>
-        <form class="search" id="sform" role="search">${icon('search', 18)}<input type="search" name="q" value="${esc(q)}" placeholder="Judul drama" enterkeyhint="search" autocomplete="off" autocapitalize="off"></form>
+        pageNav({ title: 'Cari' }) +
+        `<div class="page">${largeTitle('Cari')}
+        <form class="search" id="sform" role="search">${icon('search', 18)}<input type="search" name="q" value="${esc(q)}" placeholder="Judul drama" aria-label="Judul drama" enterkeyhint="search" autocomplete="off" autocapitalize="off"></form>
         <div id="slot"></div></div>`;
     const slot = $('#slot');
     if (!q) {
-        slot.innerHTML = emptyBox('Cari judul', 'Ketik judul drama lalu tekan cari');
+        slot.innerHTML = emptyBox('Cari judul drama', 'Ketik judul lalu tekan cari', 'search');
         return;
     }
     slot.innerHTML = spinner();
@@ -249,42 +256,42 @@ async function viewSearch(tk, q) {
                   .join('')}</div>`
             : '';
         slot.innerHTML = found.results.length
-            ? `<p class="count">${found.results.length} hasil untuk ${esc(q)}</p><div class="group">${found.results.map(listRow).join('')}</div>${chips}`
-            : emptyBox('Tidak ada hasil', `Tidak ada judul yang cocok dengan ${q}`) + chips;
+            ? `<p class="count">${found.results.length} hasil untuk “${esc(q)}”</p><div class="group">${found.results.map(listRow).join('')}</div>${chips}`
+            : emptyBox('Tidak ada hasil', `Tidak ada judul yang cocok dengan “${q}”`, 'search') + chips;
     } catch (e) {
         if (tk !== state.token) return;
         slot.innerHTML = errorBox(e.message);
     }
 }
 
-function settingRow({ iconName, title, value = '', href = '', act = '' }) {
-    const inner = `<span class="set-ico">${icon(iconName, 18)}</span><span class="set-title">${esc(title)}</span>${value ? `<span class="set-value">${esc(value)}</span>` : ''}${icon(href ? 'link' : 'next', 16)}`;
-    if (href) return `<a class="set-row" href="${href}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
-    return `<button class="set-row" data-act="${act}">${inner}</button>`;
+function historyRow(h) {
+    return `<div class="row-item">
+        <a class="row-main" href="${watchHref(h.slug, h.n)}">
+            ${cover(h, 'cover-s')}
+            <span class="row-body">
+                <span class="row-title">${esc(h.name)}</span>
+                <span class="row-sub">Episode ${h.n} · ${esc(timeAgo(h.at))}</span>
+            </span>
+        </a>
+        <button class="row-remove" data-remove="${esc(h.slug)}" aria-label="Hapus dari riwayat">${icon('x', 18)}</button>
+    </div>`;
 }
 
-function viewAbout() {
-    document.title = 'Tentang · Lakon';
+function viewHistory() {
+    document.title = 'Riwayat · Pentas Kilat';
+    const list = watchedList();
+    const trail = list.length ? `<button class="btn btn-text" data-act="clear-history">Hapus semua</button>` : '';
     view.innerHTML =
-        nav({ title: 'Tentang' }) +
-        `<div class="page"><h1 class="large">Tentang</h1>
-        <div class="profile">
-            <img class="avatar" src="assets/dev.jpg" alt="Hanz Dev Official" width="88" height="88">
-            <div class="profile-body"><p class="profile-name">Hanz Dev Official</p><p class="profile-role">Developer Lakon</p></div>
-        </div>
-        <div class="group">
-            ${settingRow({ iconName: 'send', title: 'Telegram', value: '@hanzdevoffc', href: TELEGRAM })}
-            ${settingRow({ iconName: 'coffee', title: 'Dukung lewat Saweria', value: 'Traktir kopi', href: SAWERIA })}
-        </div>
-        <h2 class="section">Pengaturan</h2>
-        <div class="group">
-            ${settingRow({ iconName: 'globe', title: 'Bahasa konten', value: LANG_NAMES[state.lang] || state.lang, act: 'settings' })}
-            ${settingRow({ iconName: 'sliders', title: 'Riwayat tontonan', act: 'settings' })}
-        </div></div>`;
+        pageNav({ title: 'Riwayat' }) +
+        `<div class="page">${largeTitle('Riwayat', trail)}${
+            list.length
+                ? `<p class="count">${list.length} drama ditonton</p><div class="group">${list.map(historyRow).join('')}</div>`
+                : emptyBox('Belum ada riwayat', 'Drama yang kamu tonton akan muncul di sini', 'history')
+        }</div>`;
 }
 
 function rangeTabs(count, current) {
-    if (count <= 60) return '';
+    if (count <= CHUNK) return '';
     const pages = Math.ceil(count / CHUNK);
     let html = '<div class="ranges">';
     for (let i = 0; i < pages; i++) {
@@ -295,57 +302,20 @@ function rangeTabs(count, current) {
     return html + '</div>';
 }
 
-function chipGrid(slug, numbers, current, last) {
-    const part = numbers.length > 60 ? numbers.slice(current * CHUNK, (current + 1) * CHUNK) : numbers;
-    return part.map((n) => `<a class="chip ${last === n ? 'is-last' : ''}" href="#/tonton/${encodeURIComponent(slug)}/${n}">${n}</a>`).join('');
-}
-
-function numbersOf(det) {
-    return det.episodes.map((e) => e.number).filter((n) => Number.isFinite(n));
-}
-
-function drawDetail(det) {
-    const data = det.item;
-    const last = lastOf(data.slug);
-    const numbers = numbersOf(det);
-    const start = last ? last.n : numbers[0] || 1;
-    const views = formatViews(data.views);
-    const rangeIndex = state.range[data.slug] || 0;
-    const primary = `<a class="btn btn-primary btn-wide" href="#/tonton/${encodeURIComponent(data.slug)}/${start}">${icon('play', 18)}${last ? `Lanjutkan episode ${start}` : `Tonton episode ${start}`}</a>`;
-    return `<div class="page page-detail">
-        <div class="detail-head">
-            ${cover(data, 'cover-l')}
-            <div class="detail-body">
-                <h1 class="title">${esc(data.name)}</h1>
-                <p class="sub">${esc(metaLine(data))}</p>
-                ${views ? `<p class="sub">${esc(views)} tayangan</p>` : ''}
-                ${data.genres.length ? `<p class="sub">${esc(data.genres.slice(0, 4).join(' · '))}</p>` : ''}
-            </div>
-        </div>
-        ${numbers.length ? primary : ''}
-        ${numbers.length ? `<h2 class="section">Episode</h2><div id="ranges">${rangeTabs(numbers.length, rangeIndex)}</div><div class="chips" id="chips" data-slug="${esc(data.slug)}">${chipGrid(data.slug, numbers, rangeIndex, last ? last.n : 0)}</div>` : emptyBox('Belum ada episode', 'Drama ini belum punya daftar episode')}
-    </div>`;
-}
-
-async function viewDetail(tk, id) {
-    view.innerHTML = nav({ title: '', back: true }) + `<div class="page">${spinner()}</div>`;
-    try {
-        const det = await getDetail(id);
-        if (tk !== state.token) return;
-        document.title = `${det.item.name} · Lakon`;
-        view.innerHTML = nav({ title: det.item.name, back: true }) + drawDetail(det);
-    } catch (e) {
-        if (tk !== state.token) return;
-        view.innerHTML = nav({ title: '', back: true }) + `<div class="page">${errorBox(e.message)}</div>`;
-    }
+function chipGrid(slug, numbers, current, playing) {
+    const part = numbers.length > CHUNK ? numbers.slice(current * CHUNK, (current + 1) * CHUNK) : numbers;
+    return part.map((n) => `<a class="chip ${playing === n ? 'is-on' : ''}" href="${watchHref(slug, n)}">${n}</a>`).join('');
 }
 
 function mountVideo(url, onEnd) {
     const v = $('#vid');
     const note = $('#vnote');
+    v.addEventListener('canplay', () => {
+        note.hidden = true;
+    });
     v.addEventListener('error', () => {
         note.hidden = false;
-        note.innerHTML = `<p>Video tidak bisa diputar di browser ini.</p>${link(esc(url), 'Buka video langsung', 'btn btn-secondary')}`;
+        note.innerHTML = `<p>Video tidak bisa diputar di browser ini.</p><a class="btn btn-secondary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Buka video langsung</a>`;
     });
     v.addEventListener('ended', onEnd);
     v.src = url;
@@ -353,57 +323,96 @@ function mountVideo(url, onEnd) {
     if (p && p.catch) p.catch(() => {});
 }
 
-async function viewWatch(tk, id, n) {
-    view.innerHTML = nav({ title: `Episode ${n}`, back: true }) + `<div class="page">${spinner()}</div>`;
+function watchFailed(message) {
+    const note = $('#vnote');
+    if (!note) return;
+    note.hidden = false;
+    note.innerHTML = `<p>${esc(message)}</p><button class="btn btn-secondary" data-act="retry">Coba lagi</button>`;
+}
+
+async function viewWatch(tk, id, raw) {
     document.body.classList.add('immersive');
+    const startAt = lastOf(id)?.n || 1;
+    if (!/^\d+$/.test(raw || '')) {
+        history.replaceState(null, '', watchHref(id, startAt));
+    }
+    const n = /^\d+$/.test(raw || '') ? parseInt(raw, 10) : startAt;
+    document.title = 'Menonton · Pentas Kilat';
+    view.innerHTML = `<div class="watch">
+        <header class="watch-top">
+            <button class="watch-btn" data-back aria-label="Kembali">${icon('back', 24)}</button>
+            <div class="watch-title"><p class="watch-name" id="wname">Memuat</p><p class="watch-sub" id="wsub">Episode ${n}</p></div>
+            <button class="watch-btn" data-act="episodes" id="wlist" aria-label="Daftar episode" disabled>${icon('list', 22)}</button>
+        </header>
+        <div class="watch-stage">
+            <video id="vid" controls playsinline preload="auto"></video>
+            <div class="watch-note" id="vnote">${spinner()}</div>
+        </div>
+        <footer class="watch-bar" id="wbar"></footer>
+    </div>`;
     try {
         const det = await getDetail(id);
+        if (tk !== state.token) return;
         const numbers = numbersOf(det);
+        const item = det.item;
         const ep = det.episodes.find((e) => e.number === n);
         if (!ep) throw new Error(`Episode ${n} tidak ditemukan`);
         const played = await Api.stream(ep.id, state.lang);
         if (tk !== state.token) return;
-        const item = det.item;
         const total = numbers.length;
-        document.title = `${item.name} episode ${n} · Lakon`;
-        remember({ slug: id, name: item.name, cover: item.cover, n });
         const hasPrev = numbers.includes(n - 1);
         const hasNext = numbers.includes(n + 1);
-        const prev = hasPrev ? `<a class="btn btn-secondary" href="#/tonton/${encodeURIComponent(id)}/${n - 1}">${icon('back', 18)}Sebelumnya</a>` : `<span class="btn btn-secondary is-off">${icon('back', 18)}Sebelumnya</span>`;
-        const next = hasNext ? `<a class="btn btn-primary" href="#/tonton/${encodeURIComponent(id)}/${n + 1}">Berikutnya${icon('next', 18)}</a>` : `<span class="btn btn-primary is-off">Berikutnya${icon('next', 18)}</span>`;
         const rangeIndex = Math.max(0, Math.floor(numbers.indexOf(n) / CHUNK));
-        state.range[id] = rangeIndex;
-        view.innerHTML =
-            nav({ title: `Episode ${n}`, back: true }) +
-            `<div class="page page-watch">
-                <div class="stage"><video id="vid" controls playsinline preload="auto"></video><div class="stage-note" id="vnote" hidden></div></div>
-                <div class="watch-info">
-                    <a class="title title-link" href="#/drama/${encodeURIComponent(id)}">${esc(item.name)}</a>
-                    <p class="sub">Episode ${n} dari ${total}</p>
-                    <div class="pair">${prev}${next}</div>
-                    <h2 class="section">Semua episode</h2>
-                    <div id="ranges">${rangeTabs(total, rangeIndex)}</div>
-                    <div class="chips" id="chips" data-slug="${esc(id)}">${chipGrid(id, numbers, rangeIndex, n)}</div>
-                </div>
-            </div>`;
+        document.title = `${item.name} · Episode ${n} · Pentas Kilat`;
+        $('#wname').textContent = item.name;
+        $('#wsub').textContent = `Episode ${n} dari ${total}`;
+        $('#wlist').disabled = false;
+        $('#wbar').innerHTML =
+            (hasPrev
+                ? `<a class="pill" href="${watchHref(id, n - 1)}">${icon('back', 18)}Sebelumnya</a>`
+                : `<span class="pill is-off">${icon('back', 18)}Sebelumnya</span>`) +
+            (hasNext
+                ? `<a class="pill pill-main" href="${watchHref(id, n + 1)}">Berikutnya${icon('next', 18)}</a>`
+                : `<span class="pill pill-main is-off">Berikutnya${icon('next', 18)}</span>`);
+        watchCtx = { id, name: item.name, numbers, n, range: rangeIndex };
+        remember({ slug: id, name: item.name, cover: item.cover, n });
         mountVideo(played.url, () => {
             if (hasNext) go(`tonton/${encodeURIComponent(id)}/${n + 1}`);
         });
     } catch (e) {
         if (tk !== state.token) return;
-        view.innerHTML = nav({ title: `Episode ${n}`, back: true }) + `<div class="page">${errorBox(e.message)}</div>`;
+        watchFailed(e.message);
     }
 }
 
-function openSheet() {
-    const sheet = $('#sheet');
-    $('#sheet-body').innerHTML = `
-        <div class="sheet-head"><h2>Pengaturan</h2><button class="btn btn-text" data-act="close">Selesai</button></div>
-        <h3 class="section">Bahasa konten</h3>
+function episodesHtml() {
+    const c = watchCtx;
+    return `<div class="sheet-grab"></div>
+        <div class="sheet-head"><h2>Daftar episode</h2><button class="btn btn-text" data-act="close">Tutup</button></div>
+        <p class="count">${esc(c.name)} · ${c.numbers.length} episode</p>
+        <div id="ranges">${rangeTabs(c.numbers.length, c.range)}</div>
+        <div class="chips">${chipGrid(c.id, c.numbers, c.range, c.n)}</div>`;
+}
+
+function openEpisodes() {
+    if (!watchCtx || !watchCtx.numbers.length) return;
+    openSheet(episodesHtml());
+}
+
+function openSettings() {
+    openSheet(`<div class="sheet-grab"></div>
+        <div class="sheet-head"><h2>Bahasa konten</h2><button class="btn btn-text" data-act="close">Selesai</button></div>
         <div class="group">${Object.entries(LANG_NAMES)
             .map(([k, v]) => `<button class="set-row" data-lang="${k}"><span class="set-title">${v}</span>${state.lang === k ? `<span class="set-on">${icon('check', 18)}</span>` : ''}</button>`)
             .join('')}</div>
-        <div class="sheet-action"><button class="btn btn-secondary btn-wide" data-act="clear-history">Hapus riwayat</button></div>`;
+        <p class="sheet-foot">Dibuat oleh Hanz Dev Official</p>
+        <p class="sheet-foot"><a href="${TELEGRAM}" target="_blank" rel="noopener noreferrer">Telegram</a><a href="${SAWERIA}" target="_blank" rel="noopener noreferrer">Dukung developer</a></p>`);
+}
+
+function openSheet(html) {
+    const sheet = $('#sheet');
+    clearTimeout(closeTimer);
+    $('#sheet-body').innerHTML = html;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add('is-open'));
 }
@@ -411,9 +420,17 @@ function openSheet() {
 function closeSheet() {
     const sheet = $('#sheet');
     sheet.classList.remove('is-open');
-    setTimeout(() => {
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
         sheet.hidden = true;
     }, 320);
+}
+
+function closeSheetNow() {
+    const sheet = $('#sheet');
+    clearTimeout(closeTimer);
+    sheet.classList.remove('is-open');
+    sheet.hidden = true;
 }
 
 function toast(text) {
@@ -425,6 +442,17 @@ function toast(text) {
 }
 
 document.addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('[data-remove]');
+    if (removeBtn) {
+        forget(removeBtn.dataset.remove);
+        toast('Dihapus dari riwayat');
+        render();
+        return;
+    }
+    if (e.target.closest('#sheet a.chip')) {
+        closeSheet();
+        return;
+    }
     const el = e.target.closest('[data-act],[data-back],[data-range],[data-lang]');
     if (!el) {
         if (e.target.id === 'sheet') closeSheet();
@@ -436,16 +464,9 @@ document.addEventListener('click', (e) => {
         return;
     }
     if (el.dataset.range !== undefined) {
-        const idx = parseInt(el.dataset.range, 10);
-        const chips = $('#chips');
-        const slug = chips.dataset.slug;
-        const det = state.cache.detail[`${state.lang}:${slug}`];
-        if (!det) return;
-        const numbers = numbersOf(det);
-        const last = lastOf(slug);
-        state.range[slug] = idx;
-        $('#ranges').innerHTML = rangeTabs(numbers.length, idx);
-        chips.innerHTML = chipGrid(slug, numbers, idx, last ? last.n : 0);
+        if (!watchCtx) return;
+        watchCtx.range = parseInt(el.dataset.range, 10);
+        $('#sheet-body').innerHTML = episodesHtml();
         return;
     }
     if (el.dataset.lang) {
@@ -458,12 +479,14 @@ document.addEventListener('click', (e) => {
     }
     const act = el.dataset.act;
     if (act === 'retry') render();
-    else if (act === 'settings') openSheet();
+    else if (act === 'settings') openSettings();
+    else if (act === 'episodes') openEpisodes();
     else if (act === 'close') closeSheet();
     else if (act === 'more') loadMore(el);
     else if (act === 'clear-history') {
-        store.set('hist', []);
+        saveHistory([]);
         toast('Riwayat dihapus');
+        render();
     }
 });
 
@@ -493,8 +516,6 @@ window.addEventListener(
 );
 
 window.addEventListener('hashchange', render);
-
-$('#brand-mark').innerHTML = mark(28);
 
 function syncNav() {
     const row = $('.nav-row');
