@@ -38,19 +38,22 @@ export const LANG_NAMES = {
     vi: 'Tiếng Việt',
     th: 'ไทย',
     ru: 'Русский',
-    jp: '日本語'
+    ja: '日本語'
 };
 
-export function countLabel(item) {
-    if (!item.total) return '';
-    return item.type === 'drama' ? `${item.total} episode` : `${item.total} bab`;
+export function formatViews(n) {
+    if (!n) return '';
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace('.', ',')} jt`;
+    if (n >= 1000) return `${Math.round(n / 1000)} rb`;
+    return String(n);
 }
 
 export function metaLine(item) {
-    const parts = [item.type === 'drama' ? 'Drama' : 'Novel'];
-    const count = countLabel(item);
-    if (count) parts.push(count);
-    return parts.join(' · ');
+    const parts = [];
+    if (item.total) parts.push(`${item.total} episode`);
+    if (item.isNew) parts.push('Baru');
+    else if (item.hot) parts.push('Populer');
+    return parts.length ? parts.join(' · ') : 'Drama';
 }
 
 export function cover(item, cls = '') {
@@ -62,7 +65,7 @@ export function cover(item, cls = '') {
 }
 
 export function posterCard(item) {
-    return `<a class="poster" href="#/${item.type}/${encodeURIComponent(item.slug)}">
+    return `<a class="poster" href="#/drama/${encodeURIComponent(item.slug)}">
         ${cover(item)}
         <span class="poster-title">${esc(item.name)}</span>
         <span class="poster-meta">${esc(metaLine(item))}</span>
@@ -70,14 +73,14 @@ export function posterCard(item) {
 }
 
 export function listRow(item) {
-    const rating = item.rating ? `<span class="rate">${icon('star', 12)}${esc(item.rating)}</span>` : '';
-    const genres = item.genres.slice(0, 3).join(' · ');
-    return `<a class="row-item" href="#/${item.type}/${encodeURIComponent(item.slug)}">
+    const views = formatViews(item.views);
+    const second = item.genres.length ? item.genres.slice(0, 3).join(' · ') : views ? `${views} tayangan` : '';
+    return `<a class="row-item" href="#/drama/${encodeURIComponent(item.slug)}">
         ${cover(item, 'cover-s')}
         <span class="row-body">
             <span class="row-title">${esc(item.name)}</span>
-            <span class="row-sub">${esc(metaLine(item))}${rating ? ' ' + rating : ''}</span>
-            ${genres ? `<span class="row-sub">${esc(genres)}</span>` : ''}
+            <span class="row-sub">${esc(metaLine(item))}</span>
+            ${second ? `<span class="row-sub">${esc(second)}</span>` : ''}
         </span>
         ${icon('next', 18)}
     </a>`;
