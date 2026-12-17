@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Lakon">
-<title>Lakon</title>
-<rect width="256" height="256" rx="57" fill="#c93b27"/>
-<path d="M63 52H107V160H157L193 182L157 204H63Z" fill="#fff6ee" stroke="#fff6ee" stroke-width="10" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="58" fill="#FBF1E1"/>
+  <g transform="translate(128 128) scale(0.78) translate(-128 -128)">
+    <path d="M56 232V122a72 72 0 0 1 144 0v110z" fill="#241630"/>
+    <circle cx="128" cy="124" r="46" fill="#3A2C54"/>
+    <path d="M24 44h72c-10 48-10 112 2 188H24z" fill="#C4223F"/>
+    <path d="M232 44h-72c10 48 10 112-2 188h74z" fill="#C4223F"/>
+    <path d="M50 58c6 60 2 120 10 172M74 58c4 60 0 120 6 172M206 58c-6 60-2 120-10 172M182 58c-4 60 0 120-6 172" stroke="#8E1A31" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M55 58c6 60 2 120 10 172M79 58c4 60 0 120 6 172M201 58c-6 60-2 120-10 172M177 58c-4 60 0 120-6 172" stroke="#E2475F" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.85"/>
+    <path d="M150 74 99 146h29l-19 52 60-82h-35z" fill="#F5B43A"/>
+    <circle cx="84" cy="102" r="4" fill="#F5B43A"/>
+    <circle cx="176" cy="162" r="4" fill="#F5B43A"/>
+    <path d="M24 30h208v26a26 26 0 0 1-52 0 26 26 0 0 1-52 0 26 26 0 0 1-52 0 26 26 0 0 1-52 0z" fill="#F5B43A"/>
+    <rect x="24" y="224" width="208" height="12" rx="6" fill="#241630"/>
+  </g>
 </svg>
