@@ -1,7 +1,7 @@
 {
   "name": "Lakon",
   "short_name": "Lakon",
-  "description": "Drama pendek dan novel dari Melolo",
+  "description": "Tonton drama pendek",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
