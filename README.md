@@ -1,16 +1,17 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Logo Lakon" width="128" height="128">
+  <img src="assets/logo.svg" alt="Logo Pentas Kilat" width="128" height="128">
 </p>
 
-<h1 align="center">Lakon</h1>
+<h1 align="center">Pentas Kilat</h1>
 
-<p align="center">Tonton drama pendek dengan tampilan bergaya iOS.</p>
+<p align="center">Nonton drama pendek dengan cepat, dengan tampilan bergaya iOS.</p>
 
 ## Fitur
 
-- Beranda berisi drama unggulan dan katalog lengkap, dengan jalur Lanjutkan untuk tontonan terakhir
-- Pencarian judul dengan saran pencarian
-- Pemutar episode dengan lanjut otomatis ke episode berikutnya
+- Beranda berisi drama unggulan, katalog, dan jalur Lanjutkan untuk tontonan terakhir
+- Cari judul dengan saran pencarian
+- Menonton layar penuh dengan daftar episode dan lanjut otomatis ke episode berikutnya
+- Riwayat tontonan: satu entri per drama, bisa dihapus satu per satu atau sekaligus
 - Sembilan bahasa konten: Indonesia, English, Español, Português, Français, Tiếng Việt, ไทย, Русский, 日本語
 - Mode terang dan gelap mengikuti perangkat
 
@@ -29,16 +30,16 @@ index.html
 manifest.webmanifest
 package.json
 vercel.json
-api/drama.js       endpoint serverless
-lib/pinedrama.js   pengambil data drama
+api/drama.js       endpoint serverless (beranda, cari, detail, stream)
+lib/pinedrama.js   pengambil data dan pencarian katalog
 css/style.css
 js/api.js          pemanggil endpoint
 js/ui.js           ikon dan potongan tampilan
-js/app.js          rute, halaman, pengaturan
-assets/            logo, ikon, font, foto developer
+js/app.js          rute, beranda, cari, riwayat, menonton
+assets/            logo, ikon, font
 ```
 
-## Developer
+## Pengembang
 
 Hanz Dev Official
 
