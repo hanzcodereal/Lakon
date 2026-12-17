@@ -1,5 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Lakon">
-<title>Lakon</title>
-<rect width="256" height="256" rx="57" fill="#c93b27"/>
-<path d="M63 52H107V160H157L193 182L157 204H63Z" fill="#fff6ee" stroke="#fff6ee" stroke-width="10" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="58" fill="#FBF1E1"/>
+  <g transform="translate(128 128) scale(0.8) translate(-128 -128)">
+    <path d="M56 232V122a72 72 0 0 1 144 0v110z" fill="#241630"/>
+    <path d="M24 44h72c-10 48-10 112 2 188H24z" fill="#C4223F"/>
+    <path d="M232 44h-72c10 48 10 112-2 188h74z" fill="#C4223F"/>
+    <path d="M150 74 99 146h29l-19 52 60-82h-35z" fill="#F5B43A"/>
+    <path d="M24 30h208v26a26 26 0 0 1-52 0 26 26 0 0 1-52 0 26 26 0 0 1-52 0 26 26 0 0 1-52 0z" fill="#F5B43A"/>
+  </g>
 </svg>
