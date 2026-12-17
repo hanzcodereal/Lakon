@@ -4,14 +4,13 @@
 
 <h1 align="center">Lakon</h1>
 
-<p align="center">Tonton drama pendek dan baca novel dari Melolo, dengan tampilan bergaya iOS.</p>
+<p align="center">Tonton drama pendek dengan tampilan bergaya iOS.</p>
 
 ## Fitur
 
-- Beranda berisi drama dan novel teratas, dengan jalur Lanjutkan untuk tontonan dan bacaan terakhir
-- Pencarian judul
+- Beranda berisi drama unggulan dan katalog lengkap, dengan jalur Lanjutkan untuk tontonan terakhir
+- Pencarian judul dengan saran pencarian
 - Pemutar episode dengan lanjut otomatis ke episode berikutnya
-- Pembaca novel dengan ukuran huruf yang bisa diatur
 - Sembilan bahasa konten: Indonesia, English, Español, Português, Français, Tiếng Việt, ไทย, Русский, 日本語
 - Mode terang dan gelap mengikuti perangkat
 
@@ -21,7 +20,7 @@
 2. Buka vercel.com, pilih Add New, lalu Project, dan impor repositori tersebut
 3. Biarkan Framework Preset di Other, tanpa Build Command dan Output Directory, lalu Deploy
 
-Folder `api` otomatis menjadi fungsi serverless yang mengambil data dari Melolo di sisi server, jadi tidak perlu proxy.
+Folder `api` otomatis menjadi fungsi serverless yang mengambil data di sisi server.
 
 ## Struktur
 
@@ -29,13 +28,14 @@ Folder `api` otomatis menjadi fungsi serverless yang mengambil data dari Melolo 
 index.html
 manifest.webmanifest
 package.json
-api/melolo.js    endpoint serverless
-lib/melolo.js    pengambil data Melolo
+vercel.json
+api/drama.js       endpoint serverless
+lib/pinedrama.js   pengambil data drama
 css/style.css
-js/api.js        pemanggil endpoint
-js/ui.js         ikon dan potongan tampilan
-js/app.js        rute, halaman, pengaturan
-assets/          logo, ikon, font, foto developer
+js/api.js          pemanggil endpoint
+js/ui.js           ikon dan potongan tampilan
+js/app.js          rute, halaman, pengaturan
+assets/            logo, ikon, font, foto developer
 ```
 
 ## Developer
