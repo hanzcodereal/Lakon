@@ -1,5 +1,5 @@
 async function call(params) {
-    const res = await fetch(`api/melolo?${new URLSearchParams(params)}`);
+    const res = await fetch(`api/drama?${new URLSearchParams(params)}`);
     let body = null;
     try {
         body = await res.json();
@@ -10,8 +10,7 @@ async function call(params) {
     return body.data;
 }
 
-export const home = (lang) => call({ action: 'home', lang });
+export const home = (lang, cursor) => call(cursor ? { action: 'home', lang, cursor } : { action: 'home', lang });
 export const search = (q, lang) => call({ action: 'search', q, lang });
-export const detail = (type, slug, lang) => call({ action: 'detail', type, slug, lang });
-export const episode = (slug, n, lang) => call({ action: 'episode', slug, n, lang });
-export const chapter = (slug, n, lang) => call({ action: 'chapter', slug, n, lang });
+export const detail = (id, lang) => call({ action: 'detail', id, lang });
+export const stream = (id, lang) => call({ action: 'stream', id, lang });
